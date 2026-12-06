@@ -51,7 +51,7 @@ export async function handlePages(req: Request, env: Env, deps: Deps): Promise<R
     if (req.method === "POST") {
       try { form = await req.formData(); } catch { return page("board", "<p>That form couldn't be read. Go back and try again.</p>", 400); }
       if (!(await csrfOk(env, req, field(form, "csrf")))) {
-        return page("board", `<h1>Form expired</h1><p>Reload the page and try again.</p><p><a class="btn" href="/b/ideas">Back to board</a></p>`, 403);
+        return page("board", `<h1>Form expired</h1><p>Reload the page and try again.</p><p><a class="btn" href="/all">Back to board</a></p>`, 403);
       }
     }
     return h({ req, env, deps, db: env.DB, url, param, form });
@@ -113,7 +113,7 @@ function app(o: { title: string; boards: Board[]; active?: string; here?: "all" 
   const search = o.here === "search" ? "" :
     `<form class="search" action="/search" method="get" role="search">${ICON_SEARCH}<input type="search" name="q" placeholder="Search cards" aria-label="Search cards" autocomplete="off" enterkeyhint="search"></form>`;
   const body =
-    `<header class="top"><div class="bar"><a class="brand" href="/b/ideas">${MARK}board</a>${search}` +
+    `<header class="top"><div class="bar"><a class="brand" href="/all">${MARK}board</a>${search}` +
     `<nav class="nav" aria-label="Main"><a class="link${o.here === "search" ? "" : " only-m"}" href="/search"${cur("search")}>Search</a><a class="link" href="/boards"${cur("boards")}>Boards</a><a class="link" href="/logout">Sign out</a></nav></div>` +
     `<nav class="tabs" aria-label="Boards">${tabs}</nav></header>` +
     `<main class="main${o.narrow ? " narrow" : ""}">${main}</main>`;
