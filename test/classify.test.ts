@@ -49,6 +49,12 @@ describe("classify", () => {
     expect(r.tags).toHaveLength(5);
     expect(r.tags.every((t) => t.length <= 24 && t === t.toLowerCase())).toBe(true);
   });
+  it("does not request JSON mode and lists every board id", async () => {
+    const seen: { system?: string; user?: string; opts?: unknown } = {};
+    await classify(fake(null, seen), boards, [], "hello");
+    expect(seen.opts).not.toHaveProperty("json");
+    expect(seen.system).toContain('"board" must be exactly one of: personal, work, irl, ideas.');
+  });
   it("prompt includes board descriptions and up to 8 corrections", async () => {
     const seen: { system?: string; user?: string; opts?: unknown } = {};
     const ex = Array.from({ length: 12 }, (_, i) => ({ text: `note${i}`, to: "work" }));
@@ -57,6 +63,6 @@ describe("classify", () => {
     expect(seen.system).toContain("note7");
     expect(seen.system).not.toContain("note8");
     expect(seen.user).toBe("hello");
-    expect(seen.opts).toEqual({ json: true, maxTokens: 200 });
+    expect(seen.opts).toEqual({ maxTokens: 200 });
   });
 });
