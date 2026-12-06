@@ -8,8 +8,8 @@ export function esc(s: string): string {
 /** The wordmark glyph: three lanes of falling height, the board's Todo → Doing → Done. Static markup. */
 export const MARK = `<svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2" y="2" width="4.5" height="16" rx="2.25"/><rect x="7.75" y="2" width="4.5" height="11" rx="2.25" opacity=".7"/><rect x="13.5" y="2" width="4.5" height="6" rx="2.25" opacity=".45"/></svg>`;
 
-// Mobile: one column at a time, picked by CSS-only radio "segments" (no client JS). Rules for up to 6 columns.
-const SEG = [0, 1, 2, 3, 4, 5];
+// Mobile: one column at a time, picked by CSS-only radio "segments" (no client JS). Rules for up to 10 columns.
+const SEG = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SEG_CSS =
   SEG.map((i) => `#seg${i}:checked~.cols .c${i}`).join(",") + "{display:block}" +
   SEG.map((i) => `#seg${i}:checked~.seg label[for=seg${i}]`).join(",") + "{background:var(--surface);color:var(--fg);box-shadow:var(--sh1),inset 0 0 0 1px var(--line)}" +
@@ -97,6 +97,10 @@ ${SEG_CSS}
 .pip{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--b,var(--accent))}
 .where{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:10px}
 .where .sep{color:var(--faint)}
+.tab.all::before{background:conic-gradient(#5e6ad2 0 25%,#1f9e8f 0 50%,#e0883e 0 75%,#d3a521 0)}
+.kc.tint a{background:color-mix(in srgb,var(--b) 13%,var(--surface));border-color:color-mix(in srgb,var(--b) 28%,var(--line));border-left:4px solid var(--b)}
+.kc.tint .where{margin-top:8px;font-weight:500}
+@media (prefers-color-scheme:dark){.kc.tint a{background:color-mix(in srgb,var(--b) 20%,var(--surface));border-color:color-mix(in srgb,var(--b) 35%,var(--line))}}
 @media (hover:hover){.kc a:hover{border-color:var(--strong);box-shadow:var(--sh2);transform:translateY(-1px)}}
 @media (min-width:760px){.search{display:block}.only-m{display:none}.seg{display:none}.col h2{display:flex}.cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:16px;align-items:start}.cols .col{display:block;background:var(--lane);border-radius:12px;padding:8px;min-height:200px}.main{padding-top:32px}h1{font-size:24px}.bar,.tabs,.main{padding-left:24px;padding-right:24px}.bar{gap:16px;height:56px}}
 .back{display:inline-flex;align-items:center;gap:4px;height:32px;margin:-4px 0 12px -6px;padding:0 8px 0 4px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:14px}.back:hover{color:var(--fg);background:var(--hover)}
