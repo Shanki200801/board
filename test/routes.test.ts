@@ -31,6 +31,9 @@ describe("pwa", () => {
     const login = await (await get("/login")).text();
     expect(login).toContain('rel="manifest"');
     expect(login).toContain('rel="apple-touch-icon"');
+    expect(login).toContain('href="/favicon.svg"');
+    expect((await get("/favicon.svg")).headers.get("content-type")).toBe("image/svg+xml");
+    expect((await get("/favicon.ico")).headers.get("content-type")).toBe("image/png");
     expect((await get("/icons/nope.png")).status).not.toBe(200);
   });
 });
