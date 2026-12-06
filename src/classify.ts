@@ -32,10 +32,12 @@ function buildSystem(boards: Board[], examples: { text: string; to: string }[]):
   const list = boards.map((b) => `${b.id}: ${b.name} — ${b.description}`).join("\n");
   const ex = examples.slice(0, MAX_EXAMPLES).map((e) => `"${e.text.replace(/\s+/g, " ").slice(0, 100)}" -> ${e.to}`).join("\n");
   return [
-    "Sort the user's note onto one board. Boards:",
+    "Sort the user's note onto exactly one board. Boards:",
     list,
     ex ? `Past corrections by the user:\n${ex}` : "",
-    'Reply with JSON only; board must be a single string, not a list: {"board": "<one board id>", "title": "<short title>", "body": "<extra detail or empty>", "tags": ["<up to 5 lowercase tags>"]}',
+    "Reply with one JSON object and nothing else.",
+    `"board" must be exactly one of: ${boards.map((b) => b.id).join(", ")}.`,
+    '{"board": "<one board id>", "title": "<short title>", "body": "<extra detail or empty>", "tags": ["<up to 5 lowercase tags>"]}',
   ].filter(Boolean).join("\n");
 }
 
@@ -47,7 +49,7 @@ export async function classify(
 ): Promise<Classification> {
   const fallback = (boards.find((b) => b.id === "ideas") ?? boards[0])?.id ?? "ideas";
   const own = splitText(text);
-  const raw = await ai.complete(buildSystem(boards, examples), text, { json: true, maxTokens: 200 });
+  const raw = await ai.complete(buildSystem(boards, examples), text, { maxTokens: 200 });
   const obj = parseObject(raw);
   if (!obj) return { boardId: fallback, title: own.title, body: own.body, tags: [], sorted: false };
 
