@@ -170,8 +170,11 @@ describe("store", () => {
     expect((await listBoards(db())).some((b) => b.id === "ideas")).toBe(true);
     const a = await upsertBoard(db(), { name: "Reading List", description: "" });
     const b = await upsertBoard(db(), { name: "Reading List", description: "" });
-    expect(a.id).toBe("reading");
-    expect(b.id).toBe("reading2");
+    // name → lowercase, keep only [a-z0-9], first 8; a collision falls back to "b" + 7 random [a-z0-9]
+    expect(a.id).toBe("readingl");
+    expect(b.id).toMatch(/^b[a-z0-9]{7}$/);
+    const sym = await upsertBoard(db(), { name: "★ ✓ !!", description: "" });
+    expect(sym.id).toMatch(/^b[a-z0-9]{7}$/);
     expect(a.id.length).toBeLessThanOrEqual(8);
     expect(b.id.length).toBeLessThanOrEqual(8);
     const g = await getBoard(db(), a.id);
