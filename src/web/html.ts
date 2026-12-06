@@ -86,11 +86,19 @@ ${SEG_CSS}
 .bhead{display:flex;align-items:center;gap:.5rem;font-weight:600}.bhead a{color:var(--fg);text-decoration:none}.bhead .id{margin-left:auto;font-weight:400;font-size:.75rem;color:var(--faint)}
 details.arch{margin-top:.75rem;font-size:.85rem;color:var(--muted)}details.arch summary{cursor:pointer;width:max-content}details.arch p{margin:.4rem 0}
 .empty{text-align:center;color:var(--muted);padding:3rem 1rem}.empty h1{color:var(--fg)}
-.foot{margin-top:2rem;text-align:center}`;
+.foot{margin-top:2rem;text-align:center}
+.dnd .kc a{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.kc.lift{position:fixed;z-index:20;pointer-events:none;margin:0;list-style:none}
+.kc.lift a{box-shadow:0 10px 28px rgba(0,0,0,.18);border-color:var(--strong);transform:rotate(1.2deg)}
+.kc-ph{list-style:none;border:1.5px dashed var(--strong);border-radius:10px;background:var(--hover)}
+.kc-ph.away{opacity:.35}
+.dragging,.dragging *{cursor:grabbing!important}
+.tab.drop{color:var(--fg);border-bottom-color:var(--b,var(--accent));background:var(--hover);border-radius:6px 6px 0 0}
+.toast{position:fixed;left:50%;bottom:calc(1.25rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:var(--fg);color:var(--bg);padding:.6rem 1rem;border-radius:8px;font-size:.875rem;box-shadow:0 6px 20px rgba(0,0,0,.2)}`;
 
-/** `body` must already be escaped HTML. `cls` is a fixed class name for <body>. */
-export function page(title: string, body: string, status = 200, headers: HeadersInit = {}, cls = ""): Response {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title><style>${STYLE}</style></head><body${cls ? ` class="${esc(cls)}"` : ""}>${body}</body></html>`;
+/** `body` and `head` must already be escaped HTML. `cls` is a fixed class name for <body>. */
+export function page(title: string, body: string, status = 200, headers: HeadersInit = {}, cls = "", head = ""): Response {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title><style>${STYLE}</style>${head}</head><body${cls ? ` class="${esc(cls)}"` : ""}>${body}</body></html>`;
   const h = new Headers(headers);
   h.set("content-type", "text/html; charset=utf-8");
   h.set("x-frame-options", "DENY");

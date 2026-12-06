@@ -91,16 +91,18 @@ function cardItem(c: Card, extra = ""): string {
 }
 
 /** App chrome: brand, search, board tabs. `main` must already be escaped HTML. */
-function app(o: { title: string; boards: Board[]; active?: string; q?: string; narrow?: boolean; status?: number }, main: string): Response {
+/** `drag` (the CSRF token) turns on drag and drop: it's exposed in a meta tag for /app.js, which sends it as `x-csrf`. */
+function app(o: { title: string; boards: Board[]; active?: string; q?: string; narrow?: boolean; status?: number; drag?: string }, main: string): Response {
   const tabs = o.boards
-    .map((b) => `<a class="tab" href="/b/${u(b.id)}" style="--b:${colorOf(b)}"${b.id === o.active ? ' aria-current="page"' : ""}>${esc(b.name)}</a>`)
+    .map((b) => `<a class="tab" data-tab="${esc(b.id)}" href="/b/${u(b.id)}" style="--b:${colorOf(b)}"${b.id === o.active ? ' aria-current="page"' : ""}>${esc(b.name)}</a>`)
     .join("");
   const body =
     `<header class="top"><div class="bar"><a class="brand" href="/b/ideas">board</a>` +
     `<form class="search" action="/search" method="get" role="search"><input type="search" name="q" value="${esc(o.q ?? "")}" placeholder="Search cards" aria-label="Search cards" autocomplete="off" enterkeyhint="search"></form>` +
     `<a class="link" href="/boards">Boards</a></div><nav class="tabs" aria-label="Boards">${tabs}</nav></header>` +
     `<main class="main${o.narrow ? " narrow" : ""}">${main}</main>`;
-  return page(o.title === "board" ? "board" : `${o.title} · board`, body, o.status ?? 200, { "cache-control": "no-store" }, "app");
+  const head = o.drag ? `<meta name="csrf" content="${esc(o.drag)}"><script src="/app.js" defer></script>` : "";
+  return page(o.title === "board" ? "board" : `${o.title} · board`, body, o.status ?? 200, { "cache-control": "no-store" }, "app", head);
 }
 
 /** A small error page inside the app chrome. All arguments are plain text. */
@@ -153,7 +155,7 @@ async function boardPage(c: Ctx): Promise<Response> {
     `<input type="text" name="title" placeholder="Add to ${esc(columns[0]?.name ?? "Todo")}…" aria-label="New card" required autocomplete="off" enterkeyhint="send">` +
     `<button class="primary" type="submit">Add</button></form>` +
     `<div class="board">${radios}${seg}<div class="cols">${cols}</div></div>`;
-  return app({ title: board.name, boards, active: board.id }, main);
+  return app({ title: board.name, boards, active: board.id, drag: csrf }, main);
 }
 
 async function quickAdd(c: Ctx): Promise<Response> {
