@@ -2,6 +2,8 @@
 
 An AI-sorted personal kanban that runs on your own Cloudflare account, for free. Send it a note (from the sibling Telegram bot [daybot](https://github.com/Shanki200801/daybot), or any HTTP client) and Workers AI files it onto the right board. Only you can sign in.
 
+**Live:** [board.shashank200801.workers.dev](https://board.shashank200801.workers.dev): the author's own instance. Sign-in is limited to its owner, so you'll see the login page; deploy your own copy below.
+
 It comes with four boards, each with Todo, Doing and Done columns:
 
 | Board | For |
