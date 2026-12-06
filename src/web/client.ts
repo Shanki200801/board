@@ -21,7 +21,7 @@ export const CLIENT_JS = `(function () {
   var HOLD_MS = 150, SLOP = 8, MOUSE_SLOP = 4, EDGE = 56;
   var pend = null;   // { li, id, x, y, touch, timer }
   var drag = null;   // { li, id, ph, home, next, dx, dy, tab }
-  var swallowClick = false;
+  var swallowUntil = 0; // swallow the click a drag's release may produce (it can land in a later task on touch)
 
   function cardOf(t) { return t && t.closest ? t.closest("li.kc[data-card]") : null; }
   function listOf(t) { return t && t.closest ? t.closest("ol.cards[data-column]") : null; }
@@ -58,8 +58,14 @@ export const CLIENT_JS = `(function () {
   document.addEventListener("contextmenu", function (e) { if (pend || drag) e.preventDefault(); });
   document.addEventListener("dragstart", function (e) { if (cardOf(e.target)) e.preventDefault(); });
   document.addEventListener("keydown", function (e) { if (drag && e.key === "Escape") abort(); });
+  // Never leave a drag stuck if the pointerup is lost.
+  document.addEventListener("lostpointercapture", function (e) {
+    if (drag && e.target === drag.li && e.pointerId === drag.pid) abort();
+  });
+  window.addEventListener("blur", function () { cancelPending(); if (drag) abort(); });
   document.addEventListener("click", function (e) {
-    if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; }
+    if (swallowUntil && Date.now() < swallowUntil) { e.preventDefault(); e.stopPropagation(); }
+    swallowUntil = 0;
   }, true);
 
   function cancelPending() { if (pend) { clearTimeout(pend.timer); pend = null; } }
@@ -71,8 +77,10 @@ export const CLIENT_JS = `(function () {
     ph.style.height = r.height + "px";
     drag = { li: li, id: p.id, pid: p.pid, ph: ph, home: li.parentNode, next: li.nextSibling, dx: x - r.left, dy: y - r.top, tab: null };
     li.parentNode.insertBefore(ph, li);
-    try { li.setPointerCapture(p.pid); } catch (_) {}
+    // Lift the card out of its column: on a phone the home column gets hidden when another segment is picked.
     li.classList.add("lift");
+    document.body.appendChild(li);
+    try { li.setPointerCapture(p.pid); } catch (_) {}
     li.style.width = r.width + "px";
     li.style.left = "0px";
     li.style.top = "0px";
@@ -126,13 +134,17 @@ export const CLIENT_JS = `(function () {
     if (d.tab) d.tab.classList.remove("drop");
     try { d.li.releasePointerCapture(d.pid); } catch (_) {}
     root.classList.remove("dragging");
-    swallowClick = true;
-    setTimeout(function () { swallowClick = false; }, 0);
+    swallowUntil = Date.now() + 500;
   }
 
   function goHome(d) {
     d.home.insertBefore(d.li, d.next && d.next.parentNode === d.home ? d.next : null);
     recount();
+    // On a phone, show the column the card went back to.
+    var col = d.home.closest(".col");
+    var m = col && /\\bc(\\d+)\\b/.exec(col.className);
+    var radio = m && document.getElementById("seg" + m[1]);
+    if (radio) radio.checked = true;
   }
 
   function abort() { var d = drag; drag = null; settle(d); goHome(d); }

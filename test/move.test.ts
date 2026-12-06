@@ -171,6 +171,9 @@ describe("/app.js and the board page", () => {
     expect(js).toContain("/ui/move");
     expect(js).toContain("setPointerCapture");
     expect(js).not.toContain("innerHTML");
+    // regex escapes survived the template literal (a lone "\b" would become a backspace)
+    expect(js).not.toMatch(/[\x00-\x08]/);
+    expect(js).toContain("/\\bc(\\d+)\\b/.exec(col.className)");
   });
 
   it("board page exposes the escaped csrf token and loads /app.js; tabs carry data-tab", async () => {

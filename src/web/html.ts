@@ -88,7 +88,7 @@ details.arch{margin-top:.75rem;font-size:.85rem;color:var(--muted)}details.arch 
 .empty{text-align:center;color:var(--muted);padding:3rem 1rem}.empty h1{color:var(--fg)}
 .foot{margin-top:2rem;text-align:center}
 .dnd .kc a{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
-.kc.lift{position:fixed;z-index:20;pointer-events:none;margin:0}
+.kc.lift{position:fixed;z-index:20;pointer-events:none;margin:0;list-style:none}
 .kc.lift a{box-shadow:0 10px 28px rgba(0,0,0,.18);border-color:var(--strong);transform:rotate(1.2deg)}
 .kc-ph{list-style:none;border:1.5px dashed var(--strong);border-radius:10px;background:var(--hover)}
 .kc-ph.away{opacity:.35}
