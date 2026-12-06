@@ -6,7 +6,7 @@ import {
   type Board, type Card,
 } from "../store";
 import { csrfOk, csrfToken } from "./csrf";
-import { esc, page, redirect } from "./html";
+import { MARK, esc, page, redirect } from "./html";
 import { renderMarkdown } from "./md";
 
 const MAX_TITLE = 200;
@@ -83,6 +83,11 @@ function firstLine(body: string): string {
   return "";
 }
 
+// Static icons (no interpolation).
+const ICON_SEARCH = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="m10.5 10.5 3 3"/></svg>`;
+const ICON_PLUS = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>`;
+const ICON_BACK = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>`;
+
 const tagList = (tags: string[]) => tags.length ? `<span class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</span>` : "";
 
 function cardItem(c: Card, extra = ""): string {
@@ -92,14 +97,18 @@ function cardItem(c: Card, extra = ""): string {
 
 /** App chrome: brand, search, board tabs. `main` must already be escaped HTML. */
 /** `drag` (the CSRF token) turns on drag and drop: it's exposed in a meta tag for /app.js, which sends it as `x-csrf`. */
-function app(o: { title: string; boards: Board[]; active?: string; q?: string; narrow?: boolean; status?: number; drag?: string }, main: string): Response {
+function app(o: { title: string; boards: Board[]; active?: string; here?: "search" | "boards"; narrow?: boolean; status?: number; drag?: string }, main: string): Response {
   const tabs = o.boards
     .map((b) => `<a class="tab" data-tab="${esc(b.id)}" href="/b/${u(b.id)}" style="--b:${colorOf(b)}"${b.id === o.active ? ' aria-current="page"' : ""}>${esc(b.name)}</a>`)
     .join("");
+  const cur = (k: string) => (o.here === k ? ' aria-current="page"' : "");
+  // The search page has its own big field, so the header one is left out there.
+  const search = o.here === "search" ? "" :
+    `<form class="search" action="/search" method="get" role="search">${ICON_SEARCH}<input type="search" name="q" placeholder="Search cards" aria-label="Search cards" autocomplete="off" enterkeyhint="search"></form>`;
   const body =
-    `<header class="top"><div class="bar"><a class="brand" href="/b/ideas">board</a>` +
-    `<form class="search" action="/search" method="get" role="search"><input type="search" name="q" value="${esc(o.q ?? "")}" placeholder="Search cards" aria-label="Search cards" autocomplete="off" enterkeyhint="search"></form>` +
-    `<a class="link" href="/boards">Boards</a></div><nav class="tabs" aria-label="Boards">${tabs}</nav></header>` +
+    `<header class="top"><div class="bar"><a class="brand" href="/b/ideas">${MARK}board</a>${search}` +
+    `<nav class="nav" aria-label="Main"><a class="link${o.here === "search" ? "" : " only-m"}" href="/search"${cur("search")}>Search</a><a class="link" href="/boards"${cur("boards")}>Boards</a><a class="link" href="/logout">Sign out</a></nav></div>` +
+    `<nav class="tabs" aria-label="Boards">${tabs}</nav></header>` +
     `<main class="main${o.narrow ? " narrow" : ""}">${main}</main>`;
   const head = o.drag ? `<meta name="csrf" content="${esc(o.drag)}"><script src="/app.js" defer></script>` : "";
   return page(o.title === "board" ? "board" : `${o.title} · board`, body, o.status ?? 200, { "cache-control": "no-store" }, "app", head);
@@ -108,7 +117,7 @@ function app(o: { title: string; boards: Board[]; active?: string; q?: string; n
 /** A small error page inside the app chrome. All arguments are plain text. */
 function problem(boards: Board[], status: number, heading: string, message: string, back = "/b/ideas", backLabel = "Back"): Response {
   return app({ title: heading, boards, narrow: true, status },
-    `<div class="empty"><h1>${esc(heading)}</h1><p>${esc(message)}</p><p><a class="btn" href="${esc(back)}">${esc(backLabel)}</a></p></div>`);
+    `<div class="empty"><span class="glyph">${MARK}</span><h1>${esc(heading)}</h1><p>${esc(message)}</p><a class="btn" href="${esc(back)}">${esc(backLabel)}</a></div>`);
 }
 
 const noBoard = (boards: Board[]) => problem(boards, 404, "No such board", "It may have been archived or renamed.", "/b/ideas", "Go to Ideas");
@@ -151,8 +160,8 @@ async function boardPage(c: Ctx): Promise<Response> {
     .join("");
   const main =
     `<h1>${esc(board.name)}</h1>${board.description ? `<p class="desc">${esc(board.description)}</p>` : ""}` +
-    `<form class="quick" method="post" action="/b/${u(board.id)}/cards">${hidden(csrf)}` +
-    `<input type="text" name="title" placeholder="Add to ${esc(columns[0]?.name ?? "Todo")}…" aria-label="New card" required autocomplete="off" enterkeyhint="send">` +
+    `<form class="quick" method="post" action="/b/${u(board.id)}/cards">${hidden(csrf)}${ICON_PLUS}` +
+    `<input type="text" name="title" placeholder="Add a card to ${esc(columns[0]?.name ?? "Todo")}…" aria-label="New card" required autocomplete="off" enterkeyhint="send">` +
     `<button class="primary" type="submit">Add</button></form>` +
     `<div class="board">${radios}${seg}<div class="cols">${cols}</div></div>`;
   return app({ title: board.name, boards, active: board.id, drag: csrf }, main);
@@ -180,19 +189,21 @@ async function cardPage(c: Ctx): Promise<Response> {
   const [columns, csrf] = await Promise.all([listColumns(c.db, board.id), csrfToken(c.env, c.req)]);
   const boardOpts = boards.map((b) => `<option value="${esc(b.id)}"${b.id === board.id ? " selected" : ""}>${esc(b.name)}</option>`).join("");
   const colOpts = columns.map((col) => `<option value="${esc(col.name)}"${col.id === card.columnId ? " selected" : ""}>${esc(col.name)}</option>`).join("");
-  const edited = card.updatedAt - card.createdAt > 60_000 ? ` · edited ${day(card.updatedAt)}` : "";
+  const edited = card.updatedAt - card.createdAt > 60_000 ? `, edited ${day(card.updatedAt)}` : "";
   const main =
-    `<a class="back" href="/b/${u(board.id)}">← ${esc(board.name)}</a>` +
+    `<a class="back" href="/b/${u(board.id)}">${ICON_BACK}${esc(board.name)}</a>` +
     `<article class="detail"><p class="crumb" style="--b:${colorOf(board)}"><span class="pip"></span>${esc(card.column)}</p>` +
     `<h1>${esc(card.title)}</h1>${tagList(card.tags)}` +
     (card.body ? `<div class="prose">${renderMarkdown(card.body)}</div>` : "") +
     `<p class="meta">Added ${day(card.createdAt)} via ${esc(card.source)}${edited}</p></article>` +
-    `<form class="panel" method="post" action="/c/${u(card.id)}">${hidden(csrf)}<h2>Edit</h2>` +
+    `<form class="panel" method="post" action="/c/${u(card.id)}">${hidden(csrf)}<h2>Edit card</h2>` +
     `<label><span class="lbl">Title</span><input type="text" name="title" value="${esc(card.title)}" required maxlength="${MAX_TITLE}" autocomplete="off"></label>` +
     `<label><span class="lbl">Notes <small>Markdown</small></span><textarea name="body" rows="6">${esc(card.body)}</textarea></label>` +
     `<label><span class="lbl">Tags <small>comma-separated, up to ${MAX_TAGS}</small></span><input type="text" name="tags" value="${esc(card.tags.join(", "))}" autocomplete="off" autocapitalize="none"></label>` +
-    `<fieldset><legend class="lbl">Move to…</legend><div class="row"><select name="board_id" aria-label="Board">${boardOpts}</select><select name="column" aria-label="Column">${colOpts}</select></div></fieldset>` +
-    `<div class="actions"><button class="primary" type="submit">Save</button><span class="grow"></span><button class="danger" type="submit" name="archive" value="1">Archive</button></div></form>`;
+    `<fieldset><legend class="lbl">Move to…</legend><div class="row"><label><span class="lbl sub">Board</span><select name="board_id">${boardOpts}</select></label><label><span class="lbl sub">Column</span><select name="column">${colOpts}</select></label></div></fieldset>` +
+    `<div class="actions"><button class="primary" type="submit">Save changes</button><a class="btn" href="/b/${u(board.id)}">Cancel</a></div>` +
+    // Archive sits in its own band, away from Save, so it's hard to hit by mistake.
+    `<div class="zone"><div><strong>Archive card</strong><p>It leaves the board and search results.</p></div><button class="danger" type="submit" name="archive" value="1">Archive</button></div></form>`;
   return app({ title: card.title, boards, active: board.id, narrow: true }, main);
 }
 
@@ -232,18 +243,19 @@ async function searchPage(c: Ctx): Promise<Response> {
   const boards = await listBoards(c.db);
   const byId = new Map(boards.map((b) => [b.id, b]));
   const hits = q ? (await searchCards(c.db, q, 50)).filter((k) => byId.has(k.boardId)) : [];
-  let main = `<h1>Search</h1>`;
-  if (!q) main += `<p class="muted">Search card titles and notes across every board.</p>`;
-  else if (!hits.length) main += `<div class="empty"><p>No cards match “${esc(q)}”.</p></div>`;
+  let main = `<h1>Search</h1>` +
+    `<form class="sbig" action="/search" method="get" role="search">${ICON_SEARCH}<input type="search" name="q" value="${esc(q)}" placeholder="Search titles and notes" aria-label="Search cards" autocomplete="off" enterkeyhint="search"${q ? "" : " autofocus"}></form>`;
+  if (!q) main += `<p class="hint">Searches card titles and notes across every board.</p>`;
+  else if (!hits.length) main += `<div class="empty"><span class="glyph">${ICON_SEARCH}</span><p>No cards match “${esc(q)}”.</p><p>Try a shorter word or a different spelling.</p></div>`;
   else {
-    main += `<p class="muted">${hits.length}${hits.length === 50 ? "+" : ""} ${hits.length === 1 ? "card matches" : "cards match"} “${esc(q)}”</p><ol class="results">`;
+    main += `<p class="count">${hits.length}${hits.length === 50 ? "+" : ""} ${hits.length === 1 ? "card matches" : "cards match"} “${esc(q)}”</p><ol class="results">`;
     for (const k of hits) {
       const b = byId.get(k.boardId)!;
-      main += cardItem(k, `<span class="where" style="--b:${colorOf(b)}"><span class="pip"></span>${esc(b.name)} · ${esc(k.column)}</span>`);
+      main += cardItem(k, `<span class="where" style="--b:${colorOf(b)}"><span class="pip"></span>${esc(b.name)}<span class="sep">/</span>${esc(k.column)}</span>`);
     }
     main += `</ol>`;
   }
-  return app({ title: q ? `Search: ${q}` : "Search", boards, q, narrow: true }, main);
+  return app({ title: q ? `Search: ${q}` : "Search", boards, here: "search", narrow: true }, main);
 }
 
 // ---------- boards admin ----------
@@ -253,12 +265,12 @@ async function boardsPage(c: Ctx): Promise<Response> {
   const rows = boards.map((b, i) => {
     const archive = b.id === "ideas"
       ? `<p class="hint">Ideas is the default board and can't be archived.</p>`
-      : `<details class="arch"><summary>Archive…</summary><p>The board and its cards disappear from view.</p><button class="danger" type="submit" name="op" value="archive">Archive ${esc(b.name)}</button></details>`;
+      : `<details class="arch"><summary>Archive board…</summary><p>The board and its cards disappear from view.</p><button class="danger" type="submit" name="op" value="archive">Archive ${esc(b.name)}</button></details>`;
     return `<li class="brow" data-board="${esc(b.id)}" style="--b:${colorOf(b)}"><form method="post" action="/boards">${hidden(csrf)}<input type="hidden" name="id" value="${esc(b.id)}">` +
       `<div class="bhead"><span class="pip"></span><a href="/b/${u(b.id)}">${esc(b.name)}</a><span class="id">${esc(b.id)}</span></div>` +
       `<label><span class="lbl">Name</span><input type="text" name="name" value="${esc(b.name)}" required maxlength="${MAX_BOARD_NAME}" autocomplete="off"></label>` +
       `<label><span class="lbl">Description</span><textarea name="description" rows="2" maxlength="${MAX_BOARD_DESC}">${esc(b.description)}</textarea></label><p class="hint">${AI_HINT}</p>` +
-      `<div class="actions"><button class="primary" type="submit" name="op" value="save">Save</button><span class="grow"></span>` +
+      `<div class="actions"><button type="submit" name="op" value="save">Save</button><span class="grow"></span>` +
       `<button class="ghost" type="submit" name="op" value="up" aria-label="Move ${esc(b.name)} up" title="Move up"${i === 0 ? " disabled" : ""}>↑</button>` +
       `<button class="ghost" type="submit" name="op" value="down" aria-label="Move ${esc(b.name)} down" title="Move down"${i === boards.length - 1 ? " disabled" : ""}>↓</button></div>` +
       `${archive}</form></li>`;
@@ -268,9 +280,8 @@ async function boardsPage(c: Ctx): Promise<Response> {
     `<form class="panel" method="post" action="/boards">${hidden(csrf)}<input type="hidden" name="op" value="add"><h2>New board</h2>` +
     `<label><span class="lbl">Name</span><input type="text" name="name" required maxlength="${MAX_BOARD_NAME}" autocomplete="off" placeholder="e.g. Reading list"></label>` +
     `<label><span class="lbl">Description</span><textarea name="description" rows="2" maxlength="${MAX_BOARD_DESC}" placeholder="What belongs on this board?"></textarea></label><p class="hint">${AI_HINT}</p>` +
-    `<div class="actions"><button class="primary" type="submit">Add board</button></div></form>` +
-    `<p class="foot"><a class="link" href="/logout">Sign out</a></p>`;
-  return app({ title: "Boards", boards, narrow: true }, main);
+    `<div class="actions"><button class="primary" type="submit">Add board</button></div></form>`;
+  return app({ title: "Boards", boards, here: "boards", narrow: true }, main);
 }
 
 async function saveBoards(c: Ctx): Promise<Response> {
