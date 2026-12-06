@@ -35,8 +35,11 @@ CREATE TABLE corrections (
   at INTEGER NOT NULL
 );
 
-INSERT INTO boards (id, name, position) VALUES
-  ('personal', 'Personal', 1), ('work', 'Work', 2), ('irl', 'IRL', 3), ('ideas', 'Ideas', 4);
+INSERT INTO boards (id, name, description, position) VALUES
+  ('personal', 'Personal Projects', 'Side projects, code and things I''m building for myself', 1),
+  ('work', 'Work Projects', 'Tasks and ideas for my job', 2),
+  ('irl', 'IRL Todos', 'Errands, chores and real-world things to do', 3),
+  ('ideas', 'Ideas', 'Thoughts, someday-maybes and anything else (default)', 4);
 INSERT INTO columns (id, board_id, name, position)
   SELECT b.id || '-' || c.k, b.id, c.name, c.position FROM boards b
   CROSS JOIN (SELECT 'todo' k, 'Todo' name, 1 position UNION ALL SELECT 'doing', 'Doing', 2 UNION ALL SELECT 'done', 'Done', 3) c;

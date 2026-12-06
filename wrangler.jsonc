@@ -5,7 +5,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "d1_databases": [
-    { "binding": "DB", "database_name": "board", "database_id": "REPLACE_AFTER_D1_CREATE", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "board", "database_id": "322da30e-86d9-494e-a172-526520a894ab", "migrations_dir": "migrations" }
   ],
   "ai": { "binding": "AI", "remote": true },
   "observability": { "enabled": true }
