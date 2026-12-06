@@ -4,6 +4,8 @@ import { randomId, safeEqual } from "./lib/crypto";
 import type { Deps, Env } from "./env";
 import { page, redirect } from "./web/html";
 import { handleApi } from "./api";
+import { appJs } from "./web/client";
+import { handleMove } from "./web/move";
 import { handlePages } from "./web/pages";
 
 const STATE_COOKIE = "oauth_state";
@@ -32,6 +34,10 @@ export async function handleFetch(req: Request, env: Env, deps: Deps): Promise<R
   if (path === "/auth/google/callback") return callback(req, url, env, deps);
 
   if (path === "/logout") return redirect("/login", [clearSessionCookie()]);
+
+  if (path === "/app.js" && (req.method === "GET" || req.method === "HEAD")) return appJs();
+
+  if (path === "/ui/move") return handleMove(req, env, deps);
 
   const pageRes = await handlePages(req, env, deps);
   if (pageRes) return pageRes;
