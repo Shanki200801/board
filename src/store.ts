@@ -210,7 +210,11 @@ export async function recordCorrection(db: D1Database, text: string, from: strin
 }
 
 export async function recentCorrections(db: D1Database, n = 8): Promise<{ text: string; to: string }[]> {
-  const r = await db.prepare("SELECT text, to_board FROM corrections ORDER BY at DESC, id DESC LIMIT ?").bind(n).all<{ text: string; to_board: string }>();
+  // Only corrections onto boards that still exist unarchived: examples pointing at a gone board would mislead the model.
+  const r = await db
+    .prepare("SELECT c.text, c.to_board FROM corrections c JOIN boards b ON b.id = c.to_board WHERE b.archived_at IS NULL ORDER BY c.at DESC, c.id DESC LIMIT ?")
+    .bind(n)
+    .all<{ text: string; to_board: string }>();
   return r.results.map((x) => ({ text: x.text, to: x.to_board }));
 }
 

@@ -165,6 +165,18 @@ describe("store", () => {
     expect(r.slice(0, 2)).toEqual([{ text: `c2-${t}`, to: "irl" }, { text: `c1-${t}`, to: "work" }].slice(0, 2).map((x) => x));
   });
 
+  it("corrections to an archived board are not returned", async () => {
+    const t = uid();
+    const gone = await upsertBoard(db(), { name: `Gone ${t}`, description: "" });
+    await recordCorrection(db(), `live-${t}`, "ideas", "work", new Date(9_000_000_000_000));
+    await recordCorrection(db(), `dead-${t}`, "ideas", gone.id, new Date(9_000_000_000_001));
+    expect((await recentCorrections(db(), 50)).map((c) => c.text)).toContain(`dead-${t}`);
+    await archiveBoard(db(), gone.id);
+    const r = await recentCorrections(db(), 50);
+    expect(r.map((c) => c.text)).not.toContain(`dead-${t}`);
+    expect(r[0]).toEqual({ text: `live-${t}`, to: "work" });
+  });
+
   it("ideas cannot be archived; a new board gets 3 columns and a unique short id", async () => {
     await expect(archiveBoard(db(), "ideas")).rejects.toThrow();
     expect((await listBoards(db())).some((b) => b.id === "ideas")).toBe(true);

@@ -7,12 +7,15 @@ const MAX_TITLE = 80;
 const MAX_TAGS = 5;
 const MAX_TAG_LEN = 24;
 const MAX_EXAMPLES = 8;
+/** Only the first MAX_AI_TEXT chars go to the model; the stored body is always the full text. */
+const MAX_AI_TEXT = 2000;
+/** The reply is just board + short title + tags, so a small budget suffices even for long notes. */
+const MAX_TOKENS = 120;
 
-function splitText(text: string): { title: string; body: string } {
-  const lines = text.split("\n");
-  const i = lines.findIndex((l) => l.trim() !== "");
-  if (i < 0) return { title: "", body: "" };
-  return { title: lines[i].trim().slice(0, MAX_TITLE), body: lines.slice(i + 1).join("\n").trim() };
+/** Fallback title: the first non-empty line, capped at MAX_TITLE with a trailing "…" when cut. */
+function fallbackTitle(text: string): string {
+  const line = text.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
+  return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line;
 }
 
 function parseObject(raw: string | null): Record<string, unknown> | null {
@@ -37,7 +40,7 @@ function buildSystem(boards: Board[], examples: { text: string; to: string }[]):
     ex ? `Past corrections by the user:\n${ex}` : "",
     "Reply with one JSON object and nothing else.",
     `"board" must be exactly one of: ${boards.map((b) => b.id).join(", ")}.`,
-    '{"board": "<one board id>", "title": "<short title>", "body": "<extra detail or empty>", "tags": ["<up to 5 lowercase tags>"]}',
+    '{"board": "<one board id>", "title": "<short title>", "tags": ["<up to 5 lowercase tags>"]}',
   ].filter(Boolean).join("\n");
 }
 
@@ -48,27 +51,32 @@ export async function classify(
   text: string,
 ): Promise<Classification> {
   const fallback = (boards.find((b) => b.id === "ideas") ?? boards[0])?.id ?? "ideas";
-  const own = splitText(text);
-  const raw = await ai.complete(buildSystem(boards, examples), text, { maxTokens: 200 });
+  const full = text.trim();
+  // The owner's text is never lost: the body is the full note unless it is exactly the title.
+  const bodyFor = (title: string) => (full === title ? "" : full);
+  const raw = await ai.complete(buildSystem(boards, examples), text.slice(0, MAX_AI_TEXT), { maxTokens: MAX_TOKENS });
   const obj = parseObject(raw);
-  if (!obj) return { boardId: fallback, title: own.title, body: own.body, tags: [], sorted: false };
+  if (!obj) {
+    const title = fallbackTitle(text);
+    return { boardId: fallback, title, body: bodyFor(title), tags: [], sorted: false };
+  }
 
   const rawBoard = Array.isArray(obj.board) ? obj.board[0] : obj.board;
   const key = typeof rawBoard === "string" ? rawBoard.trim().toLowerCase() : "";
   const match = key ? boards.find((b) => b.id.toLowerCase() === key) ?? boards.find((b) => b.name.trim().toLowerCase() === key) : undefined;
 
   const aiTitle = typeof obj.title === "string" ? obj.title.trim().slice(0, MAX_TITLE).trim() : "";
-  const aiBody = typeof obj.body === "string" ? obj.body.trim() : "";
   const tags = (Array.isArray(obj.tags) ? obj.tags : [])
     .filter((t): t is string => typeof t === "string")
     .map((t) => t.trim().toLowerCase().slice(0, MAX_TAG_LEN))
     .filter(Boolean)
     .slice(0, MAX_TAGS);
 
+  const title = aiTitle || fallbackTitle(text);
   return {
     boardId: match ? match.id : fallback,
-    title: aiTitle || own.title,
-    body: aiBody || own.body,
+    title,
+    body: bodyFor(title),
     tags,
     sorted: !!match,
   };
