@@ -113,11 +113,16 @@ export async function updateCard(
 
   const targetBoard = patch.boardId ?? cur.boardId;
   const boardChanged = targetBoard !== cur.boardId;
+  if (patch.boardId !== undefined) {
+    const ok = await db.prepare("SELECT 1 AS x FROM boards WHERE id = ? AND archived_at IS NULL").bind(patch.boardId).first();
+    if (!ok) throw new RangeError(`unknown board: ${patch.boardId}`);
+  }
   if (boardChanged || patch.column !== undefined) {
     const wanted = (patch.column ?? cur.column).toLowerCase();
     const cols = await db.prepare("SELECT id, board_id, name, position FROM columns WHERE board_id = ? ORDER BY position").bind(targetBoard).all<ColumnRow>();
-    const match = cols.results.find((c) => c.name.toLowerCase() === wanted) ?? (patch.column !== undefined ? undefined : cols.results[0]);
-    const target = match ?? (boardChanged ? cols.results[0] : undefined);
+    const match = cols.results.find((c) => c.name.toLowerCase() === wanted);
+    if (patch.column !== undefined && !match) throw new RangeError(`unknown column: ${patch.column}`);
+    const target = match ?? cols.results[0];
     if (target && (boardChanged || target.id !== cur.columnId)) {
       sets.push("board_id = ?", "column_id = ?", "position = ?");
       binds.push(targetBoard, target.id, await topPosition(db, target.id));
@@ -161,11 +166,13 @@ export async function moveCard(
   let idx = indexOf(list);
   let m = midpoint(list, idx);
   if (m.gap < 1e-9) {
-    const stmts = list.map((c, i) => db.prepare("UPDATE cards SET position = ? WHERE id = ?").bind(i + 1, c.id));
-    if (stmts.length) await db.batch(stmts);
-    list = await load();
-    idx = indexOf(list);
-    m = midpoint(list, idx);
+    const ids = list.map((c) => c.id);
+    ids.splice(idx, 0, id);
+    await db.batch(ids.map((cid, i) =>
+      cid === id
+        ? db.prepare("UPDATE cards SET board_id = ?, column_id = ?, position = ?, updated_at = ? WHERE id = ?").bind(col.board_id, col.id, i + 1, now.getTime(), id)
+        : db.prepare("UPDATE cards SET position = ? WHERE id = ?").bind(i + 1, cid)));
+    return getCard(db, id);
   }
   await db
     .prepare("UPDATE cards SET board_id = ?, column_id = ?, position = ?, updated_at = ? WHERE id = ?")

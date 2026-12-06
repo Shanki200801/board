@@ -109,20 +109,52 @@ describe("store", () => {
 
   it("digest lists Doing (max 10) and Todo counts per board", async () => {
     const b = await upsertBoard(db(), { name: "DigestTest", description: "" });
-    const ids: string[] = [];
+    const base = Date.UTC(2100, 0, 1);
     for (let i = 0; i < 12; i++) {
-      const c = await createCard(db(), { boardId: b.id, title: `d${i}`, source: "t", now: new Date(1000 + i) });
-      await updateCard(db(), c.card.id, { column: "Doing" }, new Date(1000 + i));
-      ids.push(c.card.id);
+      const at = new Date(base + i * 1000);
+      const c = await createCard(db(), { boardId: b.id, title: `d${i}`, source: "t", now: at });
+      await updateCard(db(), c.card.id, { column: "Doing" }, at);
     }
     await createCard(db(), { boardId: b.id, title: "todo1", source: "t", now: now() });
     const d = await digest(db());
-    expect(d.doing.length).toBeLessThanOrEqual(10);
-    expect(d.doing.every((c) => c.column === "Doing")).toBe(true);
-    for (let i = 1; i < d.doing.length; i++) expect(d.doing[i - 1].updatedAt).toBeGreaterThanOrEqual(d.doing[i].updatedAt);
+    expect(d.doing.length).toBe(10);
+    expect(d.doing.map((c) => c.title)).toEqual(["d11", "d10", "d9", "d8", "d7", "d6", "d5", "d4", "d3", "d2"]);
+    expect(d.doing.map((c) => c.title)).not.toContain("d0");
+    expect(d.doing.map((c) => c.title)).not.toContain("d1");
     expect(d.todo.find((t) => t.board === "DigestTest")).toEqual({ board: "DigestTest", count: 1 });
     expect(d.todo.find((t) => t.count === 0)).toBeUndefined();
     await archiveBoard(db(), b.id);
+  });
+
+  it("moveCard renumbers 1..n when neighbours are closer than 1e-9", async () => {
+    const b = await upsertBoard(db(), { name: "RenumTest", description: "" });
+    const col = `${b.id}-todo`;
+    const mk = async (title: string) => (await createCard(db(), { boardId: b.id, title, source: "t", now: now() })).card;
+    const a = await mk("a"), z = await mk("z"), m = await mk("m"), q = await mk("q");
+    await db().prepare("UPDATE cards SET position = 1 WHERE id = ?").bind(a.id).run();
+    await db().prepare("UPDATE cards SET position = ? WHERE id = ?").bind(1 + 1e-10, z.id).run();
+    await db().prepare("UPDATE cards SET position = 5 WHERE id = ?").bind(q.id).run();
+    await db().prepare("UPDATE cards SET position = 6 WHERE id = ?").bind(m.id).run();
+    await moveCard(db(), m.id, { columnId: col, afterId: a.id, beforeId: z.id }, now());
+    const rows = await db().prepare("SELECT title, position FROM cards WHERE column_id = ? ORDER BY position").bind(col).all<{ title: string; position: number }>();
+    expect(rows.results).toEqual([
+      { title: "a", position: 1 }, { title: "m", position: 2 }, { title: "z", position: 3 }, { title: "q", position: 4 },
+    ]);
+    await archiveBoard(db(), b.id);
+  });
+
+  it("updateCard throws RangeError for unknown column/board and changes nothing", async () => {
+    const t = uid();
+    const c = await createCard(db(), { boardId: "ideas", title: `rg-${t}`, source: "t", now: now() });
+    const before = await getCard(db(), c.card.id);
+    await expect(updateCard(db(), c.card.id, { title: "changed", column: "Nope" }, new Date(5))).rejects.toThrow(new RangeError("unknown column: Nope"));
+    await expect(updateCard(db(), c.card.id, { title: "changed", boardId: "ghost" }, new Date(5))).rejects.toThrow(new RangeError("unknown board: ghost"));
+    const arch = await upsertBoard(db(), { name: "GoneBoard", description: "" });
+    await archiveBoard(db(), arch.id);
+    await expect(updateCard(db(), c.card.id, { boardId: arch.id }, new Date(5))).rejects.toBeInstanceOf(RangeError);
+    expect(await getCard(db(), c.card.id)).toEqual(before);
+    expect(await updateCard(db(), "nosuchid", { title: "x" }, now())).toBeNull();
+    await updateCard(db(), c.card.id, { archived: true }, now());
   });
 
   it("corrections are newest first", async () => {
