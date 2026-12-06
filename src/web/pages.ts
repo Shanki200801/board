@@ -2,12 +2,15 @@
 import { requireOwner } from "../auth/google";
 import type { Deps, Env } from "../env";
 import {
-  archiveBoard, createCard, getBoard, getCard, listBoards, listColumns, recordCorrection, reorderBoards, searchCards, updateCard, upsertBoard,
+  archiveBoard, createCard, getBoard, getCard, listAll, listBoards, listColumns, recordCorrection, reorderBoards, searchCards, updateCard, upsertBoard,
   type Board, type Card,
 } from "../store";
 import { csrfOk, csrfToken } from "./csrf";
 import { MARK, esc, page, redirect } from "./html";
 import { renderMarkdown } from "./md";
+import { DEFAULT_MODEL, makeAi } from "../ai/models";
+import { classify } from "../classify";
+import { recentCorrections } from "../store";
 
 const MAX_TITLE = 200;
 const SPLIT_TITLE = 80;
@@ -22,7 +25,9 @@ interface Ctx { req: Request; env: Env; deps: Deps; db: D1Database; url: URL; pa
 type Handler = (c: Ctx) => Promise<Response>;
 
 const ROUTES: [RegExp, Record<string, Handler>][] = [
-  [/^\/$/, { GET: async () => redirect("/b/ideas") }],
+  [/^\/$/, { GET: async () => redirect("/all") }],
+  [/^\/all$/, { GET: allPage }],
+  [/^\/all\/cards$/, { POST: allQuickAdd }],
   [/^\/b\/([^/]+)$/, { GET: boardPage }],
   [/^\/b\/([^/]+)\/cards$/, { POST: quickAdd }],
   [/^\/c\/([^/]+)$/, { GET: cardPage, POST: saveCard }],
@@ -46,7 +51,7 @@ export async function handlePages(req: Request, env: Env, deps: Deps): Promise<R
     if (req.method === "POST") {
       try { form = await req.formData(); } catch { return page("board", "<p>That form couldn't be read. Go back and try again.</p>", 400); }
       if (!(await csrfOk(env, req, field(form, "csrf")))) {
-        return page("board", `<h1>Form expired</h1><p>Reload the page and try again.</p><p><a class="btn" href="/b/ideas">Back to board</a></p>`, 403);
+        return page("board", `<h1>Form expired</h1><p>Reload the page and try again.</p><p><a class="btn" href="/all">Back to board</a></p>`, 403);
       }
     }
     return h({ req, env, deps, db: env.DB, url, param, form });
@@ -90,15 +95,17 @@ const ICON_BACK = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" s
 
 const tagList = (tags: string[]) => tags.length ? `<span class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</span>` : "";
 
-function cardItem(c: Card, extra = ""): string {
+/** `tint`: the card's own board, whose colour tints the card (All view and search). */
+function cardItem(c: Card, extra = "", tint?: Board): string {
   const first = firstLine(c.body);
-  return `<li class="kc" data-card="${esc(c.id)}"><a href="/c/${u(c.id)}"><span class="kt">${esc(c.title)}</span>${first ? `<span class="kb">${esc(first)}</span>` : ""}${tagList(c.tags)}${extra}</a></li>`;
+  const t = tint ? ` tint" style="--b:${colorOf(tint)}` : "";
+  return `<li class="kc${t}" data-card="${esc(c.id)}"><a href="/c/${u(c.id)}"><span class="kt">${esc(c.title)}</span>${first ? `<span class="kb">${esc(first)}</span>` : ""}${tagList(c.tags)}${extra}</a></li>`;
 }
 
 /** App chrome: brand, search, board tabs. `main` must already be escaped HTML. */
 /** `drag` (the CSRF token) turns on drag and drop: it's exposed in a meta tag for /app.js, which sends it as `x-csrf`. */
-function app(o: { title: string; boards: Board[]; active?: string; here?: "search" | "boards"; narrow?: boolean; status?: number; drag?: string }, main: string): Response {
-  const tabs = o.boards
+function app(o: { title: string; boards: Board[]; active?: string; here?: "all" | "search" | "boards"; narrow?: boolean; status?: number; drag?: string }, main: string): Response {
+  const tabs = `<a class="tab all" href="/all"${o.here === "all" ? ' aria-current="page"' : ""}>All</a>` + o.boards
     .map((b) => `<a class="tab" data-tab="${esc(b.id)}" href="/b/${u(b.id)}" style="--b:${colorOf(b)}"${b.id === o.active ? ' aria-current="page"' : ""}>${esc(b.name)}</a>`)
     .join("");
   const cur = (k: string) => (o.here === k ? ' aria-current="page"' : "");
@@ -106,7 +113,7 @@ function app(o: { title: string; boards: Board[]; active?: string; here?: "searc
   const search = o.here === "search" ? "" :
     `<form class="search" action="/search" method="get" role="search">${ICON_SEARCH}<input type="search" name="q" placeholder="Search cards" aria-label="Search cards" autocomplete="off" enterkeyhint="search"></form>`;
   const body =
-    `<header class="top"><div class="bar"><a class="brand" href="/b/ideas">${MARK}board</a>${search}` +
+    `<header class="top"><div class="bar"><a class="brand" href="/all">${MARK}board</a>${search}` +
     `<nav class="nav" aria-label="Main"><a class="link${o.here === "search" ? "" : " only-m"}" href="/search"${cur("search")}>Search</a><a class="link" href="/boards"${cur("boards")}>Boards</a><a class="link" href="/logout">Sign out</a></nav></div>` +
     `<nav class="tabs" aria-label="Boards">${tabs}</nav></header>` +
     `<main class="main${o.narrow ? " narrow" : ""}">${main}</main>`;
@@ -165,6 +172,56 @@ async function boardPage(c: Ctx): Promise<Response> {
     `<button class="primary" type="submit">Add</button></form>` +
     `<div class="board">${radios}${seg}<div class="cols">${cols}</div></div>`;
   return app({ title: board.name, boards, active: board.id, drag: csrf }, main);
+}
+
+// ---------- all ----------
+
+async function allPage(c: Ctx): Promise<Response> {
+  const [{ boards, columns, cards }, csrf] = await Promise.all([listAll(c.db), csrfToken(c.env, c.req)]);
+  const byId = new Map(boards.map((b) => [b.id, b]));
+  // Columns merge by lowercased name, in the order first seen (board order, then column order); board-only columns trail.
+  const merged = new Map<string, { name: string; cards: Card[] }>();
+  for (const col of columns) if (!merged.has(col.name.toLowerCase())) merged.set(col.name.toLowerCase(), { name: col.name, cards: [] });
+  for (const k of cards) merged.get(k.column.toLowerCase())?.cards.push(k);
+  const cols = [...merged.values()];
+  const radios = cols.map((_, i) => `<input type="radio" name="seg" id="seg${i}" class="segr"${i === 0 ? " checked" : ""}>`).join("");
+  const seg = `<div class="seg">${cols.map((col, i) => `<label for="seg${i}">${esc(col.name)} <span class="n">${col.cards.length}</span></label>`).join("")}</div>`;
+  const html = cols
+    .map((col, i) =>
+      `<section class="col c${i}${col.name.toLowerCase() === "done" ? " done" : ""}"><h2>${esc(col.name)} <span class="n">${col.cards.length}</span></h2>` +
+      `<ol class="cards" data-colname="${esc(col.name)}">${col.cards.map((k) => {
+        const b = byId.get(k.boardId)!;
+        return cardItem(k, `<span class="where"><span class="pip"></span>${esc(b.name)}</span>`, b);
+      }).join("")}</ol></section>`)
+    .join("");
+  const main =
+    `<h1>All</h1><p class="desc">Every board's cards together, tinted by board.</p>` +
+    `<form class="quick" method="post" action="/all/cards">${hidden(csrf)}${ICON_PLUS}` +
+    `<input type="text" name="title" placeholder="Add a card and the AI will sort it…" aria-label="New card" required autocomplete="off" enterkeyhint="send">` +
+    `<button class="primary" type="submit">Add</button></form>` +
+    `<div class="board">${radios}${seg}<div class="cols">${html}</div></div>`;
+  return app({ title: "All", boards, here: "all", drag: csrf }, main);
+}
+
+async function allQuickAdd(c: Ctx): Promise<Response> {
+  const boards = await listBoards(c.db);
+  const text = field(c.form, "title").replace(/\r\n?/g, "\n").trim();
+  if (!text) return problem(boards, 400, "Nothing to add", "Type a title for the card first.", "/all");
+  if (text.length > MAX_BODY) return problem(boards, 400, "Too long", `Keep a card under ${MAX_BODY} characters.`, "/all");
+  const fallback = boards.find((b) => b.id === "ideas") ?? boards[0];
+  if (!fallback) return problem(boards, 404, "No boards", "Create a board first.", "/boards", "Boards");
+  let input: { boardId: string; title: string; body: string; tags: string[] };
+  try {
+    const examples = await recentCorrections(c.db);
+    const ai = makeAi(c.deps.ai, DEFAULT_MODEL, (m) => console.log(m));
+    const r = await classify(ai, boards, examples, text);
+    input = { boardId: r.boardId, title: r.title, body: r.body, tags: r.tags };
+  } catch (e) {
+    console.log(`all quick-add classify: ${e instanceof Error ? e.message : String(e)}`);
+    input = { boardId: fallback.id, ...splitText(text), tags: [] };
+  }
+  await createCard(c.db, { ...input, source: "web", now: c.deps.now() });
+  return see("/all");
 }
 
 async function quickAdd(c: Ctx): Promise<Response> {
@@ -251,7 +308,7 @@ async function searchPage(c: Ctx): Promise<Response> {
     main += `<p class="count">${hits.length}${hits.length === 50 ? "+" : ""} ${hits.length === 1 ? "card matches" : "cards match"} “${esc(q)}”</p><ol class="results">`;
     for (const k of hits) {
       const b = byId.get(k.boardId)!;
-      main += cardItem(k, `<span class="where" style="--b:${colorOf(b)}"><span class="pip"></span>${esc(b.name)}<span class="sep">/</span>${esc(k.column)}</span>`);
+      main += cardItem(k, `<span class="where" style="--b:${colorOf(b)}"><span class="pip"></span>${esc(b.name)}<span class="sep">/</span>${esc(k.column)}</span>`, b);
     }
     main += `</ol>`;
   }

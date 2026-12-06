@@ -35,10 +35,10 @@ describe("google sign-in", () => {
     expect(res.headers.get("set-cookie")).toContain(`oauth_state=${loc.searchParams.get("state")}`);
   });
 
-  it("owner (any case) gets a session and lands on /b/ideas", async () => {
+  it("owner (any case) gets a session and lands on /all", async () => {
     const res = await callback("Owner@Example.com");
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/b/ideas");
+    expect(res.headers.get("location")).toBe("/all");
     expect(cookieOf(res)).toContain("board_session=");
   });
 

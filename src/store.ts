@@ -62,6 +62,16 @@ export async function getBoard(db: D1Database, id: string): Promise<{ board: Boa
   return { board: toBoard(b), columns: cols.results.map((c) => ({ ...toColumn(c), cards: byCol.get(c.id) ?? [] })) };
 }
 
+/** Everything the All view needs in three queries: active boards, their columns, and every unarchived card (board, then position order). */
+export async function listAll(db: D1Database): Promise<{ boards: Board[]; columns: Column[]; cards: Card[] }> {
+  const [boards, cols, cards] = await Promise.all([
+    listBoards(db),
+    db.prepare("SELECT col.id, col.board_id, col.name, col.position FROM columns col JOIN boards b ON b.id = col.board_id WHERE b.archived_at IS NULL ORDER BY b.position, col.position").all<ColumnRow>(),
+    db.prepare(`${CARD_SELECT} JOIN boards b ON b.id = c.board_id WHERE c.archived_at IS NULL AND b.archived_at IS NULL ORDER BY b.position, c.position ASC`).all<CardRow>(),
+  ]);
+  return { boards, columns: cols.results.map(toColumn), cards: cards.results.map(toCard) };
+}
+
 export async function getCard(db: D1Database, id: string): Promise<Card | null> {
   const r = await db.prepare(`${CARD_SELECT} WHERE c.id = ?`).bind(id).first<CardRow>();
   return r ? toCard(r) : null;

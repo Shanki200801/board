@@ -5,6 +5,8 @@
  * - Touch: a 150 ms long-press lifts the card; moving > 8 px first cancels it, so the page still scrolls.
  * - Mouse/pen: the drag starts as soon as the pointer moves 4 px with the button down (a plain click still opens the card).
  * - Drop in a column list → POST /ui/move { card, column, before, after }.
+ * - On the All view, lists carry data-colname instead: the drop sends { card, columnName } (no before/after) and the
+ *   server picks the same-named column of the card's own board, at the top.
  * - Drop on another board's tab → POST /ui/move { card, board } (server picks the same-named column, at the top).
  * - Phone (one column visible): hovering a segment tab (Todo / Doing / Done) switches to that column and the
  *   placeholder jumps to its top; keep dragging to position, then let go.
@@ -24,7 +26,7 @@ export const CLIENT_JS = `(function () {
   var swallowUntil = 0; // swallow the click a drag's release may produce (it can land in a later task on touch)
 
   function cardOf(t) { return t && t.closest ? t.closest("li.kc[data-card]") : null; }
-  function listOf(t) { return t && t.closest ? t.closest("ol.cards[data-column]") : null; }
+  function listOf(t) { return t && t.closest ? t.closest("ol.cards[data-column],ol.cards[data-colname]") : null; }
 
   document.addEventListener("pointerdown", function (e) {
     if (drag || pend || !e.isPrimary) return;
@@ -111,7 +113,7 @@ export const CLIENT_JS = `(function () {
     if (seg) {
       var radio = document.getElementById(seg.htmlFor);
       var m = /^seg(\\d+)$/.exec(seg.htmlFor);
-      var list = m && document.querySelector(".cols .c" + m[1] + " ol.cards[data-column]");
+      var list = m && document.querySelector(".cols .c" + m[1] + " ol.cards");
       if (radio && list && !radio.checked) { radio.checked = true; list.insertBefore(drag.ph, list.firstChild); }
       return;
     }
@@ -167,11 +169,14 @@ export const CLIENT_JS = `(function () {
     var ol = d.ph.parentNode;
     var before = neighbour(d.ph.nextSibling, "nextSibling", d.li);
     var after = neighbour(d.ph.previousSibling, "previousSibling", d.li);
+    var byName = ol.getAttribute("data-colname");
     ol.insertBefore(d.li, d.ph);
     settle(d);
+    // All view: order inside a column isn't meaningful, so a drop in the card's own column changes nothing.
+    if (byName !== null && ol === d.home) { goHome(d); return; }
     if (ol === d.home && d.li.nextSibling === (d.next && d.next.parentNode === ol ? d.next : null)) return;
     recount();
-    send({ card: d.id, column: ol.getAttribute("data-column"), before: before, after: after }, d);
+    send(byName !== null ? { card: d.id, columnName: byName } : { card: d.id, column: ol.getAttribute("data-column"), before: before, after: after }, d);
   }
 
   function send(body, d) {

@@ -66,7 +66,7 @@ async function callback(req: Request, url: URL, env: Env, deps: Deps): Promise<R
     if (!who.verified || !isOwner(env, who.email)) {
       return page("board", "<h1>Not yours</h1><p>This board belongs to someone else.</p>", 403, { "set-cookie": stateCookie("", 0) });
     }
-    return redirect("/b/ideas", [await makeSessionCookie(env.SESSION_SECRET, who.email, deps.now()), stateCookie("", 0)]);
+    return redirect("/all", [await makeSessionCookie(env.SESSION_SECRET, who.email, deps.now()), stateCookie("", 0)]);
   } catch (err) {
     console.log(`google callback: ${err instanceof Error ? err.message : String(err)}`);
     return page("board", `<p>Google sign-in didn't complete. Try again in a moment. <a href="/login">Try again</a></p>`, 502, { "set-cookie": stateCookie("", 0) });
