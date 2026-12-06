@@ -2,6 +2,7 @@
 import { esc } from "./html";
 
 const NUL = "\u0000";
+const MAX_INPUT = 20000;
 
 function unesc(s: string): string {
   return s.replace(/&(lt|gt|quot|#39|amp);/g, (_, e: string) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[e]!);
@@ -17,18 +18,18 @@ function safeHttp(escapedUrl: string): boolean {
 }
 
 function emphasis(s: string): string {
-  return s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+  return s.replace(/\*\*([^*\n]{1,500})\*\*/g, "<strong>$1</strong>").replace(/\*([^*\n]{1,500})\*/g, "<em>$1</em>");
 }
 
 export function renderMarkdown(src: string): string {
   if (!src) return "";
   const stash: string[] = [];
   const hold = (html: string): string => `${NUL}${stash.push(html) - 1}${NUL}`;
-  let t = esc(src.replace(/\u0000/g, "").replace(/\r\n?/g, "\n"));
+  let t = esc(src.slice(0, MAX_INPUT).replace(/\u0000/g, "").replace(/\r\n?/g, "\n"));
 
-  t = t.replace(/`([^`\n]+)`/g, (_, c: string) => hold(`<code>${c}</code>`));
-  t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_, text: string, url: string) =>
-    safeHttp(url)
+  t = t.replace(/`([^`\n]{1,500})`/g, (_, c: string) => hold(`<code>${c}</code>`));
+  t = t.replace(/\[([^\]\n]{1,200})\]\(([^)\s]{1,2000})\)/g, (_, text: string, url: string) =>
+    !url.includes(NUL) && safeHttp(url)
       ? hold(`<a href="${url}" rel="noopener noreferrer" target="_blank">${emphasis(text)}</a>`)
       : text,
   );
