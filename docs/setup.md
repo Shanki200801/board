@@ -4,7 +4,7 @@ This takes about ten minutes. Everything runs in your own Cloudflare account. Re
 
 ## 1. Get the code
 
-Either use the **Deploy to Cloudflare** button in the README (it forks the repo and creates the D1 database for you; skip to step 3), or clone it:
+Either use the **Deploy to Cloudflare** button in the README (it forks the repo, creates the D1 database and rewrites `database_id` for you; skip to step 3, but note it does **not** apply migrations), or clone it:
 
 ```bash
 git clone https://github.com/Shanki200801/board
@@ -20,6 +20,8 @@ npx wrangler d1 create board
 ```
 
 Copy the `database_id` it prints into `wrangler.jsonc`, replacing the one under `d1_databases`.
+
+The `database_id` committed in `wrangler.jsonc` belongs to the author's own database, so you must replace it with yours. The Deploy button does this automatically.
 
 ## 3. Apply migrations
 
@@ -80,7 +82,7 @@ Then connect daybot as described in the README.
 
 ## Local development
 
-Create `.dev.vars` (it is gitignored) with placeholder or test values:
+Run `cp .dev.vars.example .dev.vars` (the copy is gitignored) and fill in the values. The example looks like this:
 
 ```
 OWNER_EMAIL=you@example.com

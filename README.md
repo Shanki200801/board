@@ -54,7 +54,13 @@ On daybot's setup page, open the **Board** module and set:
 - **url**: `https://board.<your-subdomain>.workers.dev`
 - **token**: the same value as this Worker's `BOARD_API_TOKEN`
 
-If both Workers are in the same Cloudflare account you can instead add a service binding named `BOARD` to daybot, which skips the public internet. Free-text messages to daybot then land on the board, and its morning digest gets a Board section.
+`url` and `token` are always required; without both, daybot does not use the board. Free-text messages to daybot then land on the board, and its morning digest gets a Board section.
+
+Optionally, if both Workers are in the same Cloudflare account, you can add a service binding so requests skip the public internet. Add a `services` entry to **daybot's** `wrangler.jsonc` and redeploy daybot:
+
+```jsonc
+"services": [{ "binding": "BOARD", "service": "board" }]
+```
 
 ## Privacy
 
