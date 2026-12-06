@@ -35,7 +35,7 @@ function buildSystem(boards: Board[], examples: { text: string; to: string }[]):
     "Sort the user's note onto one board. Boards:",
     list,
     ex ? `Past corrections by the user:\n${ex}` : "",
-    'Reply with JSON only: {"board": "<board id>", "title": "<short title>", "body": "<extra detail or empty>", "tags": ["<up to 5 lowercase tags>"]}',
+    'Reply with JSON only; board must be a single string, not a list: {"board": "<one board id>", "title": "<short title>", "body": "<extra detail or empty>", "tags": ["<up to 5 lowercase tags>"]}',
   ].filter(Boolean).join("\n");
 }
 
@@ -51,7 +51,8 @@ export async function classify(
   const obj = parseObject(raw);
   if (!obj) return { boardId: fallback, title: own.title, body: own.body, tags: [], sorted: false };
 
-  const key = typeof obj.board === "string" ? obj.board.trim().toLowerCase() : "";
+  const rawBoard = Array.isArray(obj.board) ? obj.board[0] : obj.board;
+  const key = typeof rawBoard === "string" ? rawBoard.trim().toLowerCase() : "";
   const match = key ? boards.find((b) => b.id.toLowerCase() === key) ?? boards.find((b) => b.name.trim().toLowerCase() === key) : undefined;
 
   const aiTitle = typeof obj.title === "string" ? obj.title.trim().slice(0, MAX_TITLE).trim() : "";

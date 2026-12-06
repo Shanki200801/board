@@ -24,6 +24,10 @@ describe("classify", () => {
     expect(r.sorted).toBe(true);
     expect(r.body).toBe("y");
   });
+  it("accepts a one-element board array from the live model", async () => {
+    const r = await classify(fake('{"board":["irl"],"title":"buy batteries","body":"for the remote","tags":["shopping","errand","household"]}'), boards, [], "buy batteries for the remote");
+    expect(r).toMatchObject({ boardId: "irl", sorted: true, title: "buy batteries" });
+  });
   it("unknown board id → ideas, sorted=false", async () => {
     const r = await classify(fake('{"board":"nope","title":"T","body":"B","tags":["a"]}'), boards, [], "text");
     expect(r).toMatchObject({ boardId: "ideas", sorted: false, title: "T", body: "B", tags: ["a"] });
