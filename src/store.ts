@@ -43,6 +43,11 @@ export async function listBoards(db: D1Database): Promise<Board[]> {
   return r.results.map(toBoard);
 }
 
+export async function listColumns(db: D1Database, boardId: string): Promise<Column[]> {
+  const r = await db.prepare("SELECT id, board_id, name, position FROM columns WHERE board_id = ? ORDER BY position").bind(boardId).all<ColumnRow>();
+  return r.results.map(toColumn);
+}
+
 export async function getBoard(db: D1Database, id: string): Promise<{ board: Board; columns: (Column & { cards: Card[] })[] } | null> {
   const b = await db.prepare("SELECT id, name, description, position, color FROM boards WHERE id = ? AND archived_at IS NULL").bind(id).first<BoardRow>();
   if (!b) return null;
@@ -209,16 +214,18 @@ export async function recentCorrections(db: D1Database, n = 8): Promise<{ text: 
   return r.results.map((x) => ({ text: x.text, to: x.to_board }));
 }
 
+/**
+ * Board ids are ≤ 8 chars of [a-z0-9] (daybot's Telegram callback data `board:mv:<card>:<board>` must fit 64 bytes).
+ * The name lowercased, stripped to [a-z0-9], first 8; if empty or taken (archived boards count), "b" + 7 random chars.
+ */
 async function uniqueBoardId(db: D1Database, name: string): Promise<string> {
-  const word = (name.toLowerCase().match(/[a-z0-9]+/) ?? [""])[0];
-  const base = (word || newId()).slice(0, 8);
-  for (let n = 1; n < 1000; n++) {
-    const suffix = n === 1 ? "" : String(n);
-    const cand = base.slice(0, 8 - suffix.length) + suffix;
-    const hit = await db.prepare("SELECT 1 AS x FROM boards WHERE id = ?").bind(cand).first();
-    if (!hit) return cand;
+  const taken = async (id: string) => !!(await db.prepare("SELECT 1 AS x FROM boards WHERE id = ?").bind(id).first());
+  const base = name.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8);
+  if (base && !(await taken(base))) return base;
+  for (;;) {
+    const cand = `b${newId().slice(0, 7)}`;
+    if (!(await taken(cand))) return cand;
   }
-  return newId();
 }
 
 export async function upsertBoard(db: D1Database, b: { id?: string; name: string; description: string; color?: string }): Promise<Board> {

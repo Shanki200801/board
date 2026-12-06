@@ -4,6 +4,7 @@ import { randomId, safeEqual } from "./lib/crypto";
 import type { Deps, Env } from "./env";
 import { page, redirect } from "./web/html";
 import { handleApi } from "./api";
+import { handlePages } from "./web/pages";
 
 const STATE_COOKIE = "oauth_state";
 const stateCookie = (v: string, maxAge: number) => `${STATE_COOKIE}=${v}; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=${maxAge}`;
@@ -31,6 +32,9 @@ export async function handleFetch(req: Request, env: Env, deps: Deps): Promise<R
   if (path === "/auth/google/callback") return callback(req, url, env, deps);
 
   if (path === "/logout") return redirect("/login", [clearSessionCookie()]);
+
+  const pageRes = await handlePages(req, env, deps);
+  if (pageRes) return pageRes;
 
   return new Response("Not found", { status: 404 });
 }

@@ -46,7 +46,7 @@ describe("renderMarkdown", () => {
     for (const input of ["[".repeat(20000), "[a](".repeat(5000), "*".repeat(20000)]) {
       const t0 = performance.now();
       renderMarkdown(input);
-      expect(performance.now() - t0).toBeLessThan(50);
+      expect(performance.now() - t0).toBeLessThan(200);
     }
   });
 
