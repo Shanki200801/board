@@ -17,7 +17,8 @@ export const MODELS = [
   "@cf/mistralai/mistral-small-3.1-24b-instruct",
 ] as const;
 export const DEFAULT_MODEL = MODELS[0];
-const TIMEOUT_MS = 15000;
+/** Must stay well under daybot's board-client timeout (12 s) so a slow model yields "sorted=false", not "unreachable". */
+const TIMEOUT_MS = 6000;
 
 function text(out: unknown): string | null {
   if (!out || typeof out !== "object") return null;

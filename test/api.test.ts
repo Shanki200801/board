@@ -38,7 +38,7 @@ describe("POST /api/cards", () => {
     expect(r.status).toBe(201);
     const j: any = await r.json();
     expect(j.sorted).toBe(true);
-    expect(j.card).toMatchObject({ board_id: "irl", column: "Todo", title: "Buy milk", body: "2 litres", tags: ["shopping"] });
+    expect(j.card).toMatchObject({ board_id: "irl", column: "Todo", title: "Buy milk", body: "buy milk", tags: ["shopping"] });
     expect(j.card.board).toBe("IRL Todos");
     expect(j.card.url).toBe(`${O}/c/${j.card.id}`);
     expect((await getCard(testEnv().DB, j.card.id))!.source).toBe("daybot");
@@ -49,6 +49,18 @@ describe("POST /api/cards", () => {
     expect(r.status).toBe(201);
     expect(j.sorted).toBe(false);
     expect(j.card.board_id).toBe("ideas");
+  });
+  it("a 600-char single-line note keeps its full text as the body", async () => {
+    const note = "note ".repeat(120).trim() + " end";
+    expect(note.length).toBeGreaterThanOrEqual(600);
+    const truncated = '{"board":"ideas","title":"Notes","tags":["a","b"';
+    for (const reply of [truncated, '{"board":"work","title":"Notes","tags":[]}']) {
+      const r = await call("POST", "/api/cards", { text: note }, undefined, bindingDeps(reply));
+      expect(r.status).toBe(201);
+      const j: any = await r.json();
+      expect(j.card.body).toBe(note);
+      expect(j.card.title.length).toBeLessThanOrEqual(80);
+    }
   });
   it("same external_id twice → 201 then 200, one card, no second AI call", async () => {
     const calls = { n: 0 };
