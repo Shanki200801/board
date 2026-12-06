@@ -56,7 +56,7 @@ On daybot's setup page, open the **Board** module and set:
 
 `url` and `token` are always required; without both, daybot does not use the board. Free-text messages to daybot then land on the board, and its morning digest gets a Board section.
 
-Optionally, if both Workers are in the same Cloudflare account, you can add a service binding so requests skip the public internet. Add a `services` entry to **daybot's** `wrangler.jsonc` and redeploy daybot:
+**If both Workers are in the same Cloudflare account, a service binding is required.** Cloudflare blocks a Worker from fetching another Worker's `workers.dev` URL on the same account (it answers with a bare `404`, which daybot reports as "board unreachable"). Add a `services` entry to **daybot's** `wrangler.jsonc` and redeploy daybot (daybot's repo already ships it):
 
 ```jsonc
 "services": [{ "binding": "BOARD", "service": "board" }]
