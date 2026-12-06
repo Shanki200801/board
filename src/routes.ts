@@ -1,3 +1,4 @@
+import { pwaAsset } from "./web/pwa";
 import { authUrl, exchangeCode, isOwner, userEmail } from "./auth/google";
 import { clearSessionCookie, cookieValue, makeSessionCookie } from "./auth/session";
 import { randomId, safeEqual } from "./lib/crypto";
@@ -38,6 +39,9 @@ export async function handleFetch(req: Request, env: Env, deps: Deps): Promise<R
   if (path === "/auth/google/callback") return callback(req, url, env, deps);
 
   if (path === "/logout") return redirect("/login", [clearSessionCookie()]);
+
+  const asset = pwaAsset(path, req.method);
+  if (asset) return asset;
 
   if (path === "/app.js" && (req.method === "GET" || req.method === "HEAD")) return appJs();
 

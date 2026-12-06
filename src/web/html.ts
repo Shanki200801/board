@@ -1,3 +1,4 @@
+import { PWA_HEAD } from "./pwa";
 /** Minimal HTML layout and escaping for the owner's pages. */
 
 export function esc(s: string): string {
@@ -141,7 +142,7 @@ body.login{display:grid;place-items:center;min-height:100vh;min-height:100dvh;ma
 
 /** `body` and `head` must already be escaped HTML. `cls` is a fixed class name for <body>. */
 export function page(title: string, body: string, status = 200, headers: HeadersInit = {}, cls = "", head = ""): Response {
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)"><title>${esc(title)}</title><style>${STYLE}</style>${head}</head><body${cls ? ` class="${esc(cls)}"` : ""}>${body}</body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">${PWA_HEAD}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)"><title>${esc(title)}</title><style>${STYLE}</style>${head}</head><body${cls ? ` class="${esc(cls)}"` : ""}>${body}</body></html>`;
   const h = new Headers(headers);
   h.set("content-type", "text/html; charset=utf-8");
   h.set("x-frame-options", "DENY");
