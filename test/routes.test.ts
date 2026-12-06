@@ -12,3 +12,25 @@ describe("routes", () => {
     expect((await handleFetch(new Request("https://board.test/nope"), testEnv(), testDeps())).status).toBe(404);
   });
 });
+
+describe("pwa", () => {
+  it("serves the manifest and icons without sign-in, and links them from pages", async () => {
+    const get = (p: string) => handleFetch(new Request(`https://board.test${p}`), testEnv(), testDeps());
+    const m = await get("/manifest.webmanifest");
+    expect(m.status).toBe(200);
+    expect(m.headers.get("content-type")).toContain("manifest+json");
+    const j = await m.json<{ display: string; icons: { src: string }[] }>();
+    expect(j.display).toBe("standalone");
+    for (const p of [...j.icons.map((i) => i.src), "/apple-touch-icon.png"]) {
+      const r = await get(p);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("image/png");
+      const b = new Uint8Array(await r.arrayBuffer());
+      expect([...b.slice(1, 4)].map((c) => String.fromCharCode(c)).join("")).toBe("PNG");
+    }
+    const login = await (await get("/login")).text();
+    expect(login).toContain('rel="manifest"');
+    expect(login).toContain('rel="apple-touch-icon"');
+    expect((await get("/icons/nope.png")).status).not.toBe(200);
+  });
+});
