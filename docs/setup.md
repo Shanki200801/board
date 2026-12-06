@@ -98,4 +98,4 @@ Then `npx wrangler d1 migrations apply board --local` and `npx wrangler dev`. Fo
 - **Sign-in is refused ("Not yours"):** the Google account's verified email must equal `OWNER_EMAIL`.
 - **Google says `redirect_uri_mismatch`:** the redirect URI in the Google console must match `https://board.<your-subdomain>.workers.dev/auth/google/callback` exactly.
 - **"Google sign-in isn't set up yet":** `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is missing.
-- **Cards land in Ideas and say "couldn't sort":** Workers AI was unavailable or returned something unusable. The note is kept; move it by hand, or retry later.
+- **Cards all land in Ideas (the API returns `sorted: false`):** Workers AI was unavailable or returned something unusable. The note is kept; move it by hand, or retry later.
