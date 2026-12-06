@@ -3,6 +3,7 @@ import { clearSessionCookie, cookieValue, makeSessionCookie } from "./auth/sessi
 import { randomId, safeEqual } from "./lib/crypto";
 import type { Deps, Env } from "./env";
 import { page, redirect } from "./web/html";
+import { handleApi } from "./api";
 
 const STATE_COOKIE = "oauth_state";
 const stateCookie = (v: string, maxAge: number) => `${STATE_COOKIE}=${v}; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=${maxAge}`;
@@ -12,6 +13,8 @@ export async function handleFetch(req: Request, env: Env, deps: Deps): Promise<R
   const path = url.pathname;
 
   if (path === "/health") return new Response("ok");
+
+  if (path === "/api" || path.startsWith("/api/")) return handleApi(req, env, deps);
 
   if (path === "/login") {
     return page("board: sign in", `<h1>board</h1><p><a class="btn" href="/auth/google/start">Sign in with Google</a></p>`);
