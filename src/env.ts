@@ -12,6 +12,8 @@ export interface Env {
   SESSION_SECRET: string;
   /** Bearer token for the machine API. */
   BOARD_API_TOKEN: string;
+  /** Bearer token for the /mcp endpoint (agents). Unset → /mcp refuses everyone. */
+  MCP_TOKEN?: string;
 }
 
 /** Everything that touches the outside world, injectable for tests. */

@@ -5,6 +5,7 @@ import { randomId, safeEqual } from "./lib/crypto";
 import type { Deps, Env } from "./env";
 import { MARK, page, redirect } from "./web/html";
 import { handleApi } from "./api";
+import { handleMcp } from "./mcp";
 import { appJs } from "./web/client";
 import { handleMove } from "./web/move";
 import { handlePages } from "./web/pages";
@@ -23,6 +24,8 @@ export async function handleFetch(req: Request, env: Env, deps: Deps): Promise<R
   if (path === "/health") return new Response("ok");
 
   if (path === "/api" || path.startsWith("/api/")) return handleApi(req, env, deps);
+
+  if (path === "/mcp" || path === "/mcp/") return handleMcp(req, env, deps);
 
   if (path === "/login") {
     return page("board: sign in", LOGIN, 200, {}, "login");

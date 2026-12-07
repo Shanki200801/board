@@ -5,3 +5,5 @@ GOOGLE_CLIENT_SECRET=xxxx
 SESSION_SECRET=
 # 32 random bytes, base64url
 BOARD_API_TOKEN=
+# Bearer token for /mcp (agents); 32 random bytes, base64url
+MCP_TOKEN=

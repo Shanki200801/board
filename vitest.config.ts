@@ -17,6 +17,7 @@ export default defineConfig(async () => {
             GOOGLE_CLIENT_SECRET: "test-client-secret",
             SESSION_SECRET: "test-session-secret-0123456789abcdef0123456789",
             BOARD_API_TOKEN: "test-api-token-0123456789",
+            MCP_TOKEN: "test-mcp-token-0123456789",
           },
         },
       }),
