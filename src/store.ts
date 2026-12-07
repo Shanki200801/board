@@ -84,13 +84,19 @@ async function topPosition(db: D1Database, columnId: string): Promise<number> {
 
 export async function createCard(
   db: D1Database,
-  input: { boardId: string; title: string; body?: string; tags?: string[]; source: string; externalId?: string | null; now: Date },
+  input: { boardId: string; title: string; body?: string; tags?: string[]; source: string; externalId?: string | null; now: Date; column?: string },
 ): Promise<{ card: Card; created: boolean }> {
   if (input.externalId) {
     const existing = await db.prepare(`${CARD_SELECT} WHERE c.external_id = ?`).bind(input.externalId).first<CardRow>();
     if (existing) return { card: toCard(existing), created: false };
   }
-  const col = await db.prepare("SELECT id FROM columns WHERE board_id = ? ORDER BY position LIMIT 1").bind(input.boardId).first<{ id: string }>();
+  let col: { id: string } | null;
+  if (input.column !== undefined) {
+    col = await db.prepare("SELECT id FROM columns WHERE board_id = ? AND lower(name) = lower(?)").bind(input.boardId, input.column).first<{ id: string }>();
+    if (!col) throw new RangeError(`unknown column: ${input.column}`);
+  } else {
+    col = await db.prepare("SELECT id FROM columns WHERE board_id = ? ORDER BY position LIMIT 1").bind(input.boardId).first<{ id: string }>();
+  }
   if (!col) throw new Error(`board has no columns: ${input.boardId}`);
   const id = newId();
   const t = input.now.getTime();
@@ -194,6 +200,38 @@ export async function moveCard(
     .bind(col.board_id, col.id, m.pos, now.getTime(), id)
     .run();
   return getCard(db, id);
+}
+
+/** Cards filtered by board, column name (case-insensitive) and text; newest-updated first. Archived cards only when asked. */
+export async function listCards(
+  db: D1Database,
+  f: { boardId?: string; column?: string; query?: string; includeArchived?: boolean; limit?: number },
+): Promise<Card[]> {
+  const where: string[] = ["b.archived_at IS NULL"];
+  const binds: (string | number)[] = [];
+  if (!f.includeArchived) where.push("c.archived_at IS NULL");
+  if (f.boardId) { where.push("c.board_id = ?"); binds.push(f.boardId); }
+  if (f.column) { where.push("lower(col.name) = lower(?)"); binds.push(f.column); }
+  if (f.query) {
+    const pattern = `%${f.query.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    where.push("(c.title LIKE ? ESCAPE '\\' OR c.body LIKE ? ESCAPE '\\')");
+    binds.push(pattern, pattern);
+  }
+  binds.push(f.limit ?? 50);
+  const r = await db
+    .prepare(`${CARD_SELECT} JOIN boards b ON b.id = c.board_id WHERE ${where.join(" AND ")} ORDER BY c.updated_at DESC LIMIT ?`)
+    .bind(...binds)
+    .all<CardRow>();
+  return r.results.map(toCard);
+}
+
+export async function getBoardMeta(db: D1Database, id: string): Promise<(Board & { archived: boolean }) | null> {
+  const r = await db.prepare("SELECT id, name, description, position, color, archived_at FROM boards WHERE id = ?").bind(id).first<BoardRow & { archived_at: number | null }>();
+  return r ? { ...toBoard(r), archived: r.archived_at !== null } : null;
+}
+
+export async function unarchiveBoard(db: D1Database, id: string): Promise<void> {
+  await db.prepare("UPDATE boards SET archived_at = NULL WHERE id = ?").bind(id).run();
 }
 
 export async function searchCards(db: D1Database, q: string, limit = 50): Promise<Card[]> {

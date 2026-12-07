@@ -33,14 +33,18 @@ All calls are JSON and need `Authorization: Bearer <BOARD_API_TOKEN>`.
 
 | Call | Body → result |
 |---|---|
-| `POST /api/cards` | `{ text, source, external_id? }` → `201 { card, sorted }`. `sorted=false` means the AI failed and the card went to the default board. A repeated `external_id` returns `200` with the existing card, so callers can retry safely. |
-| `PATCH /api/cards/:id` | `{ board_id?, column?, archived? }` → `200 { card }`. A board change is recorded as a correction. |
-| `GET /api/boards` | → `200 { boards: [{ id, name }] }` |
+| `POST /api/cards` | `{ text, source?, external_id?, board_id?, column?, title?, body?, tags? }` → `201 { card, sorted }`. Without `board_id` Workers AI picks the board; `sorted=false` means the AI failed and the card went to the default board. With `board_id` the AI is skipped. A repeated `external_id` returns `200` with the existing card, so callers can retry safely. |
+| `GET /api/cards` | `?board_id=&column=&q=&include_archived=true&limit=` → `200 { cards: card[] }` (newest-updated first, max 200) |
+| `GET /api/cards/:id` | → `200 { card }` |
+| `PATCH /api/cards/:id` | `{ board_id?, column?, archived?, title?, body?, tags? }` → `200 { card }`. A board change is recorded as a correction. |
+| `GET /api/boards` | → `200 { boards: [{ id, name, description, color, columns }] }` |
+| `POST /api/boards` | `{ name, description?, color? }` → `201 { board }` |
+| `PATCH /api/boards/:id` | `{ name?, description?, color?, archived? }` → `200 { board }`. The `ideas` board can't be archived. |
 | `GET /api/digest` | → `200 { doing: card[] (max 10), todo: [{ board, count }] }` |
 
-A `card` is `{ id, board_id, board, column, title, body, tags, url }`. Card ids are 8 characters and board ids at most 8, so a Telegram button like `board:mv:<card>:<board>` fits in the 64-byte callback limit.
+A `card` is `{ id, board_id, board, column, title, body, tags, url, archived, created_at, updated_at }`. Card ids are 8 characters and board ids at most 8, so a Telegram button like `board:mv:<card>:<board>` fits in the 64-byte callback limit.
 
-Errors come back as `{ "error": "..." }` with a status of `400` (bad request), `401` (missing or wrong token), `404` (unknown card or board), `405` (wrong method) or `413` (body too large).
+Errors come back as `{ "error": "..." }` with a status of `400` (bad request), `401` (missing or wrong token), `404` (unknown card or board), `405` (wrong method), `409` (board name taken) or `413` (body too large).
 
 ```bash
 curl -X POST https://board.<your-subdomain>.workers.dev/api/cards \
@@ -48,6 +52,26 @@ curl -X POST https://board.<your-subdomain>.workers.dev/api/cards \
   -H "content-type: application/json" \
   -d '{"text":"buy a new bike lock","source":"curl"}'
 ```
+
+## MCP (for AI agents)
+
+`POST /mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server (stateless Streamable HTTP) so agents can drive the board. It needs `Authorization: Bearer <MCP_TOKEN>`, a secret separate from `BOARD_API_TOKEN`, so you can revoke either without breaking the other.
+
+Tools: `list_boards`, `get_board`, `create_board`, `update_board`, `archive_board`, `list_cards`, `get_card`, `create_card`, `update_card`, `archive_card`. MCP calls a card's body its `description` and its column its `status` (Todo, Doing, Done).
+
+```bash
+# Claude Code
+claude mcp add --transport http --scope user board https://board.<your-subdomain>.workers.dev/mcp \
+  --header "Authorization: Bearer $MCP_TOKEN"
+```
+
+```jsonc
+// opencode.json
+{ "mcp": { "board": { "type": "remote", "url": "https://board.<your-subdomain>.workers.dev/mcp",
+  "headers": { "Authorization": "Bearer {env:BOARD_MCP_TOKEN}" } } } }
+```
+
+[`skills/board/SKILL.md`](skills/board/SKILL.md) is an agent skill that teaches when and how to use these tools. Copy or symlink it into `~/.claude/skills/board/` (Claude Code) or your agent's skills folder.
 
 ## Connect daybot
 

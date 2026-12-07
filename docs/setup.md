@@ -33,10 +33,10 @@ This creates the tables and the four seeded boards (Personal Projects, Work Proj
 
 ## 4. Generate the tokens
 
-`BOARD_API_TOKEN` is the bearer token daybot (or any client) uses. `SESSION_SECRET` signs your login cookie and must be at least 32 characters.
+`BOARD_API_TOKEN` is the bearer token daybot (or any client) uses. `MCP_TOKEN` (optional) is the bearer token AI agents use for `/mcp`. `SESSION_SECRET` signs your login cookie and must be at least 32 characters.
 
 ```bash
-openssl rand -base64 32   # run twice: once for each
+openssl rand -base64 32   # once per token
 ```
 
 ## 5. Google sign-in
@@ -58,6 +58,7 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put SESSION_SECRET        # from step 4
 npx wrangler secret put BOARD_API_TOKEN       # from step 4
+npx wrangler secret put MCP_TOKEN             # from step 4; optional, enables /mcp for agents
 ```
 
 ## 7. Deploy
@@ -90,6 +91,7 @@ GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-client-secret
 SESSION_SECRET=replace-with-at-least-32-random-characters
 BOARD_API_TOKEN=replace-with-a-random-token
+MCP_TOKEN=replace-with-another-random-token
 ```
 
 Then `npx wrangler d1 migrations apply board --local` and `npx wrangler dev`. For local sign-in, add `http://localhost:8787/auth/google/callback` as a redirect URI too. Workers AI always runs remotely, so you need to be logged in to wrangler. Tests (`npx vitest run`) need no `.dev.vars`.

@@ -87,10 +87,11 @@ describe("POST /api/cards", () => {
   });
   it("wrong method → 405", async () => {
     expect((await call("DELETE", "/api/cards")).status).toBe(405);
-    expect((await call("POST", "/api/boards", {})).status).toBe(405);
+    expect((await call("DELETE", "/api/boards")).status).toBe(405);
     expect((await call("GET", "/api/digest", undefined)).status).toBe(200);
     expect((await call("POST", "/api/digest", {})).status).toBe(405);
-    expect((await call("GET", "/api/cards/abc")).status).toBe(405);
+    expect((await call("DELETE", "/api/cards/abc")).status).toBe(405);
+    expect((await call("GET", "/api/cards/abc")).status).toBe(404);
   });
 });
 
@@ -139,13 +140,13 @@ describe("GET /api/boards and /api/digest", () => {
   it("shapes", async () => {
     const b: any = await (await call("GET", "/api/boards")).json();
     expect(b.boards.length).toBeGreaterThan(0);
-    expect(Object.keys(b.boards[0]).sort()).toEqual(["id", "name"]);
+    expect(Object.keys(b.boards[0]).sort()).toEqual(["color", "columns", "description", "id", "name"]);
     const c = (await createCard(testEnv().DB, { boardId: "irl", title: "Digest me", source: "t", now: new Date() })).card;
     await call("PATCH", `/api/cards/${c.id}`, { column: "doing" });
     const d: any = await (await call("GET", "/api/digest")).json();
     expect(d.doing.length).toBeLessThanOrEqual(10);
     const mine = d.doing.find((x: any) => x.id === c.id);
-    expect(Object.keys(mine).sort()).toEqual(["board", "board_id", "body", "column", "id", "tags", "title", "url"]);
+    expect(Object.keys(mine).sort()).toEqual(["archived", "board", "board_id", "body", "column", "created_at", "id", "tags", "title", "updated_at", "url"]);
     expect(mine.url).toBe(`${O}/c/${c.id}`);
     expect(Array.isArray(d.todo)).toBe(true);
     for (const t of d.todo) expect(Object.keys(t).sort()).toEqual(["board", "count"]);
